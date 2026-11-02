@@ -6,10 +6,13 @@ import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
 import { ProductGallery } from '@/components/ProductGallery';
 import { AddToCartButton } from '@/components/AddToCartButton';
-import { ProductCard } from '@/components/ProductCard';
-import { getProductBySlug, getRelatedProducts } from '@/lib/queries';
+import { ProductGrid } from '@/components/ProductGrid';
+import { ReviewForm } from '@/components/ReviewForm';
+import { Stars } from '@/components/Stars';
+import { StickyBuyBar } from '@/components/StickyBuyBar';
+import { getProductBySlug, getProductReviews, getRatings, getRelatedProducts } from '@/lib/queries';
 import { breadcrumbJsonLd, buildMetadata, productJsonLd } from '@/lib/seo';
-import { formatMoney } from '@/lib/utils';
+import { formatDate, formatMoney } from '@/lib/utils';
 
 export const revalidate = 300;
 
@@ -61,7 +64,22 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const product = await getProductBySlug(slug);
   if (!product) notFound();
 
-  const related = await getRelatedProducts(product);
+  const [related, reviews, ratings] = await Promise.all([
+    getRelatedProducts(product),
+    getProductReviews(product.id),
+    getRatings([product.id]),
+  ]);
+  const rating = ratings.get(product.id);
+  const cartLine = {
+    productId: product.id,
+    slug: product.slug,
+    name: product.name,
+    sku: product.sku,
+    sizeLabel: product.sizeLabel,
+    image: product.images[0]?.url ?? null,
+    price: product.price,
+    quantity: 1,
+  };
   const crumbs = [
     { name: 'Home', url: '/' },
     { name: 'All Rugs', url: '/rugs' },
@@ -79,7 +97,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       : 0;
 
   return (
-    <div className="container-page pb-20">
+    <div className="container-page pb-28 lg:pb-20">
       <JsonLd
         data={[
           breadcrumbJsonLd(crumbs),
@@ -96,6 +114,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             colorFamily: product.colorFamily,
             widthCm: product.widthCm,
             lengthCm: product.lengthCm,
+            rating,
           }),
         ]}
       />
@@ -116,6 +135,13 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           )}
           <h1 className="mt-3 font-display text-4xl leading-tight">{product.name}</h1>
 
+          {rating && rating.count > 0 && (
+            <a href="#reviews" className="mt-3 inline-flex items-center gap-2 text-xs text-ink/60 hover:text-brand-700">
+              <Stars rating={rating.average} />
+              <span>{rating.average.toFixed(1)} · {rating.count} {rating.count === 1 ? 'review' : 'reviews'}</span>
+            </a>
+          )}
+
           <div className="mt-5 flex items-baseline gap-3">
             <span className="text-2xl font-medium">{formatMoney(product.price, product.currency)}</span>
             {discount > 0 && (
@@ -134,60 +160,95 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           )}
 
           <div className="mt-8 border-y border-ink/10 py-8">
-            <AddToCartButton
-              stock={product.stock}
-              line={{
-                productId: product.id,
-                slug: product.slug,
-                name: product.name,
-                sku: product.sku,
-                sizeLabel: product.sizeLabel,
-                image: product.images[0]?.url ?? null,
-                price: product.price,
-                quantity: 1,
-              }}
-            />
+            <AddToCartButton stock={product.stock} line={cartLine} />
+            <p className="mt-4 text-center text-sm text-ink/60">
+              Need another size or colour?{' '}
+              <Link href={`/custom-orders?rug=${product.slug}`} className="text-brand-700 underline underline-offset-2">
+                Request a custom weave
+              </Link>
+            </p>
           </div>
 
-          {specs.length > 0 && (
-            <section className="mt-8">
-              <h2 className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-ink">Specifications</h2>
-              <dl className="divide-y divide-ink/8 text-sm">
-                {specs.map(([label, value]) => (
-                  <div key={label} className="flex justify-between gap-6 py-2.5">
-                    <dt className="text-ink/55">{label}</dt>
-                    <dd className="text-right text-ink">{String(value)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          )}
-
-          {product.description && (
-            <section className="mt-8">
-              <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-ink">About this rug</h2>
-              <p className="whitespace-pre-line text-sm leading-relaxed text-ink/70">{product.description}</p>
-            </section>
-          )}
-
-          <section className="mt-8 space-y-2 text-sm text-ink/60">
-            <p>· Dispatched from our Jaipur studio within 3–5 working days.</p>
-            <p>· 30-day room trial — return it if the colour is not right.</p>
-            <p>· <Link href="/contact?topic=custom" className="text-brand-700 underline underline-offset-2">Need another size?</Link> We weave to order.</p>
-          </section>
+          <div className="mt-2 divide-y divide-ink/10 border-b border-ink/10">
+            {product.description && (
+              <Detail title="About this rug" open>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-ink/70">{product.description}</p>
+              </Detail>
+            )}
+            {specs.length > 0 && (
+              <Detail title="Specifications">
+                <dl className="divide-y divide-ink/8 text-sm">
+                  {specs.map(([label, value]) => (
+                    <div key={label} className="flex justify-between gap-6 py-2.5">
+                      <dt className="text-ink/55">{label}</dt>
+                      <dd className="text-right text-ink">{String(value)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Detail>
+            )}
+            <Detail title="Shipping & returns">
+              <div className="space-y-2 text-sm text-ink/60">
+                <p>Dispatched from our Jaipur studio within 3–5 working days.</p>
+                <p>30-day room trial — return it if the colour is not right.</p>
+                <p>
+                  Read our <Link href="/policies/shipping" className="text-brand-700 underline underline-offset-2">shipping</Link> and{' '}
+                  <Link href="/policies/returns" className="text-brand-700 underline underline-offset-2">returns</Link> policies.
+                </p>
+              </div>
+            </Detail>
+          </div>
         </div>
       </div>
+
+      <section id="reviews" className="mt-24 scroll-mt-40 border-t border-ink/10 pt-16">
+        <div className="grid gap-12 lg:grid-cols-[1fr_380px] lg:gap-16">
+          <div>
+            <h2 className="font-display text-3xl">Customer reviews</h2>
+            {rating && rating.count > 0 ? (
+              <p className="mt-3 flex items-center gap-2 text-sm text-ink/60">
+                <Stars rating={rating.average} />
+                {rating.average.toFixed(1)} out of 5 from {rating.count} {rating.count === 1 ? 'review' : 'reviews'}
+              </p>
+            ) : (
+              <p className="mt-3 text-sm text-ink/60">No reviews yet. Bought this rug? Be the first to share how it looks at home.</p>
+            )}
+            <ul className="mt-8 divide-y divide-ink/10">
+              {reviews.map((r) => (
+                <li key={r.id} className="py-6 first:pt-0">
+                  <Stars rating={r.rating} />
+                  {r.title && <p className="mt-2 font-medium">{r.title}</p>}
+                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink/70">{r.body}</p>
+                  <p className="mt-3 text-xs text-ink/45">{r.name} · {formatDate(r.createdAt)}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <ReviewForm productId={product.id} />
+        </div>
+      </section>
 
       {related.length > 0 && (
         <section className="mt-24">
           <h2 className="mb-10 font-display text-3xl">You may also like</h2>
-          <div className="grid grid-cols-2 gap-x-5 gap-y-10 lg:grid-cols-4">
-            {related.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
+          <ProductGrid products={related} className="lg:grid-cols-4" />
         </section>
       )}
+
+      <StickyBuyBar line={cartLine} stock={product.stock} currency={product.currency} />
     </div>
+  );
+}
+
+function Detail({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details open={open} className="group py-5">
+      <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold uppercase tracking-[0.16em] text-ink [&::-webkit-details-marker]:hidden">
+        {title}
+        <span aria-hidden="true" className="text-lg font-normal leading-none text-ink/50 group-open:hidden">+</span>
+        <span aria-hidden="true" className="hidden text-lg font-normal leading-none text-ink/50 group-open:inline">−</span>
+      </summary>
+      <div className="mt-4">{children}</div>
+    </details>
   );
 }

@@ -118,6 +118,7 @@ export function productJsonLd(p: {
   colorFamily?: string | null;
   widthCm?: number | null;
   lengthCm?: number | null;
+  rating?: { average: number; count: number } | null;
 }) {
   return {
     '@context': 'https://schema.org',
@@ -133,6 +134,15 @@ export function productJsonLd(p: {
       ? {
           width: { '@type': 'QuantitativeValue', value: p.widthCm, unitCode: 'CMT' },
           depth: { '@type': 'QuantitativeValue', value: p.lengthCm, unitCode: 'CMT' },
+        }
+      : {}),
+    ...(p.rating?.count
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: p.rating.average.toFixed(1),
+            reviewCount: p.rating.count,
+          },
         }
       : {}),
     offers: {

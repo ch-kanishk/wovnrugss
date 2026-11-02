@@ -8,6 +8,8 @@ const COLUMNS = [
     title: 'Shop',
     links: [
       { label: 'All Rugs', href: '/rugs' },
+      { label: 'Best Sellers', href: '/best-sellers' },
+      { label: 'New Arrivals', href: '/new-arrivals' },
       { label: 'Hand-Knotted', href: '/collections/hand-knotted' },
       { label: 'Hand-Tufted', href: '/collections/hand-tufted' },
       { label: 'Flatweave & Dhurrie', href: '/collections/flatweave' },
@@ -18,6 +20,8 @@ const COLUMNS = [
     title: 'Company',
     links: [
       { label: 'Our Story', href: '/about' },
+      { label: 'Custom Orders', href: '/custom-orders' },
+      { label: 'Customer Reviews', href: '/reviews' },
       { label: 'The Journal', href: '/blog' },
       { label: 'Contact Us', href: '/contact' },
       { label: 'Trade Programme', href: '/contact?topic=trade' },

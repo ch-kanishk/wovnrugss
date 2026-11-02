@@ -10,6 +10,7 @@ const LINKS = [
   { href: '/admin/orders', label: 'Orders' },
   { href: '/admin/blog', label: 'Blog' },
   { href: '/admin/categories', label: 'Collections' },
+  { href: '/admin/reviews', label: 'Reviews' },
   { href: '/admin/enquiries', label: 'Enquiries' },
 ];
 

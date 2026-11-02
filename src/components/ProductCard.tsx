@@ -1,9 +1,18 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { formatMoney } from '@/lib/utils';
-import type { ProductCardData } from '@/lib/queries';
+import { Stars } from './Stars';
+import type { ProductCardData, RatingSummary } from '@/lib/queries';
 
-export function ProductCard({ product, priority = false }: { product: ProductCardData; priority?: boolean }) {
+export function ProductCard({
+  product,
+  priority = false,
+  rating,
+}: {
+  product: ProductCardData;
+  priority?: boolean;
+  rating?: RatingSummary;
+}) {
   const primary = product.images[0];
   const hover = product.images[1];
   const discount =
@@ -55,6 +64,12 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
             {product.name}
           </h3>
           {product.sizeLabel && <p className="mt-0.5 text-xs text-ink/50">{product.sizeLabel}</p>}
+          {rating && rating.count > 0 && (
+            <p className="mt-1.5 flex items-center gap-1.5">
+              <Stars rating={rating.average} className="text-xs" />
+              <span className="text-xs text-ink/50">({rating.count})</span>
+            </p>
+          )}
           <p className="mt-2 flex items-baseline gap-2">
             <span className="text-sm font-medium text-ink">{formatMoney(product.price, product.currency)}</span>
             {product.compareAt && product.compareAt > product.price && (

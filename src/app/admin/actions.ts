@@ -408,3 +408,36 @@ export async function deleteEnquiry(formData: FormData) {
   if (id) await prisma.enquiry.delete({ where: { id } });
   revalidatePath('/admin/enquiries');
 }
+
+/* -------------------------------- reviews -------------------------------- */
+
+function revalidateReviewPages(slug: string) {
+  revalidatePath('/admin/reviews');
+  revalidatePath('/reviews');
+  revalidatePath('/rugs');
+  revalidatePath(`/rugs/${slug}`);
+  revalidatePath('/');
+}
+
+export async function setReviewApproved(formData: FormData) {
+  await requireSession();
+  const id = String(formData.get('id') ?? '');
+  if (!id) return;
+  const review = await prisma.review.update({
+    where: { id },
+    data: { isApproved: formData.get('approved') === 'true' },
+    select: { product: { select: { slug: true } } },
+  });
+  revalidateReviewPages(review.product.slug);
+}
+
+export async function deleteReview(formData: FormData) {
+  await requireSession();
+  const id = String(formData.get('id') ?? '');
+  if (!id) return;
+  const review = await prisma.review.delete({
+    where: { id },
+    select: { product: { select: { slug: true } } },
+  });
+  revalidateReviewPages(review.product.slug);
+}

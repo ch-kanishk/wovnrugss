@@ -66,6 +66,7 @@ model Product {
 
   images     ProductImage[]
   orderItems OrderItem[]
+  reviews    Review[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -172,6 +173,24 @@ model Post {
   updatedAt DateTime @updatedAt
 
   @@index([isPublished, publishedAt])
+}
+
+// Customer reviews. Nothing is shown publicly until an admin approves it.
+model Review {
+  id         String   @id @default(cuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name       String
+  email      String   // never displayed; lets the studio follow up
+  rating     Int      // 1–5
+  title      String?
+  body       String
+  isApproved Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@unique([productId, email])
+  @@index([productId, isApproved])
+  @@index([isApproved, createdAt])
 }
 
 model Enquiry {

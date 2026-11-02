@@ -2,7 +2,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import { ProductGrid } from '@/components/ProductGrid';
-import { PRODUCT_CARD_SELECT } from '@/lib/queries';
+import { ReviewCard } from '@/components/ReviewCard';
+import { Stars } from '@/components/Stars';
+import { getBestSellers, getNewArrivals, getRecentReviews, getReviewSummary, getStyleTiles } from '@/lib/queries';
 import { JsonLd } from '@/components/JsonLd';
 import { faqJsonLd } from '@/lib/seo';
 import { formatDate } from '@/lib/utils';
@@ -28,24 +30,14 @@ const CRAFT_STEPS = [
 ];
 
 export default async function HomePage() {
-  const [featured, newest, categories, posts] = await Promise.all([
-    prisma.product.findMany({
-      where: { isActive: true, isFeatured: true },
-      select: PRODUCT_CARD_SELECT,
-      take: 8,
-      orderBy: { createdAt: 'desc' },
-    }),
-    prisma.product.findMany({
-      where: { isActive: true },
-      select: PRODUCT_CARD_SELECT,
-      take: 4,
-      orderBy: { createdAt: 'desc' },
-    }),
-    prisma.category.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' }, take: 4 }),
+  const [bestSellers, newArrivals, styles, reviews, reviewSummary, posts] = await Promise.all([
+    getBestSellers(8),
+    getNewArrivals(4),
+    getStyleTiles(),
+    getRecentReviews(3),
+    getReviewSummary(),
     prisma.post.findMany({ where: { isPublished: true }, orderBy: { publishedAt: 'desc' }, take: 3 }),
   ]);
-
-  const heroProducts = featured.length ? featured : newest;
 
   return (
     <>
@@ -75,8 +67,8 @@ export default async function HomePage() {
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link href="/rugs" className="btn bg-white text-ink hover:bg-brand-100">Shop all rugs</Link>
-                <Link href="/about" className="btn border border-white/60 text-white hover:bg-white hover:text-ink">
-                  Our craft
+                <Link href="/custom-orders" className="btn border border-white/60 text-white hover:bg-white hover:text-ink">
+                  Design your own
                 </Link>
               </div>
             </div>
@@ -101,49 +93,97 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Collections */}
-      {categories.length > 0 && (
+      {/* Shop by style */}
+      {styles.length > 0 && (
         <section className="container-page py-20">
           <header className="mb-10 text-center">
-            <p className="eyebrow">Shop by technique</p>
-            <h2 className="mt-3 font-display text-4xl">Our collections</h2>
+            <p className="eyebrow">Find your look</p>
+            <h2 className="mt-3 font-display text-4xl">Shop by style</h2>
           </header>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {categories.map((cat) => (
-              <Link key={cat.id} href={`/collections/${cat.slug}`} className="group relative block aspect-[3/4] overflow-hidden bg-sand">
-                {cat.heroImage && (
-                  <Image
-                    src={cat.heroImage}
-                    alt={cat.name}
-                    fill
-                    sizes="(max-width: 640px) 100vw, 25vw"
-                    className="object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-6 text-white">
-                  <h3 className="font-display text-2xl">{cat.name}</h3>
-                  <p className="mt-1 text-xs uppercase tracking-[0.16em] text-white/75">Explore →</p>
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
+            {styles.slice(0, 5).map((tile) => (
+              <Link key={tile.style} href={`/rugs?style=${encodeURIComponent(tile.style)}`} className="group block">
+                <div className="relative aspect-square overflow-hidden bg-sand">
+                  {tile.image && (
+                    <Image
+                      src={tile.image}
+                      alt=""
+                      fill
+                      sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
+                      className="object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                  )}
                 </div>
+                <h3 className="mt-3 text-center font-display text-xl transition-colors group-hover:text-brand-700">{tile.style}</h3>
               </Link>
             ))}
           </div>
         </section>
       )}
 
-      {/* Featured products */}
-      {heroProducts.length > 0 && (
+      {/* Best sellers */}
+      {bestSellers.length > 0 && (
         <section className="container-page pb-20">
-          <header className="mb-10 flex items-end justify-between">
-            <div>
-              <p className="eyebrow">Curated this season</p>
-              <h2 className="mt-3 font-display text-4xl">Pieces we love</h2>
+          <SectionHeader eyebrow="Most loved" title="Best sellers" href="/best-sellers" />
+          <ProductGrid products={bestSellers} className="lg:grid-cols-4" />
+        </section>
+      )}
+
+      {/* Custom orders */}
+      <section className="bg-sand">
+        <div className="container-page grid gap-10 py-16 lg:grid-cols-2 lg:items-center lg:gap-16">
+          <div className="relative aspect-[16/10] overflow-hidden">
+            <Image
+              src="https://images.unsplash.com/photo-1567016432779-094069958ea5?w=1400&q=80"
+              alt="A handmade rug in a furnished living room"
+              fill
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              className="object-cover"
+            />
+          </div>
+          <div>
+            <p className="eyebrow">Custom orders</p>
+            <h2 className="mt-3 font-display text-4xl leading-tight">Made to fit your room</h2>
+            <p className="mt-4 max-w-md text-sm leading-relaxed text-ink/65">
+              Any design, woven to your size, colours and shape. Send us your brief and our studio will reply
+              within two working days with a quote and timeline.
+            </p>
+            <Link href="/custom-orders" className="btn-primary mt-8">Start a custom order</Link>
+          </div>
+        </div>
+      </section>
+
+      {/* New arrivals */}
+      {newArrivals.length > 0 && (
+        <section className="container-page py-20">
+          <SectionHeader eyebrow="Just off the loom" title="New arrivals" href="/new-arrivals" />
+          <ProductGrid products={newArrivals} className="lg:grid-cols-4" />
+        </section>
+      )}
+
+      {/* Reviews — only ever shows approved customer reviews */}
+      {reviews.length > 0 && (
+        <section className="border-t border-ink/10 bg-sand py-20">
+          <div className="container-page">
+            <header className="mb-10 text-center">
+              <p className="eyebrow">Customer reviews</p>
+              <h2 className="mt-3 font-display text-4xl">In their own words</h2>
+              <p className="mt-3 flex items-center justify-center gap-2 text-sm text-ink/60">
+                <Stars rating={reviewSummary.average} />
+                {reviewSummary.average.toFixed(1)} from {reviewSummary.count} {reviewSummary.count === 1 ? 'review' : 'reviews'}
+              </p>
+            </header>
+            <div className="flex flex-col justify-center gap-5 md:flex-row">
+              {reviews.map((r) => (
+                <div key={r.id} className="flex md:w-1/3 [&>article]:w-full"><ReviewCard review={r} /></div>
+              ))}
             </div>
-            <Link href="/rugs" className="hidden text-sm uppercase tracking-[0.12em] text-brand-700 underline underline-offset-8 sm:block">
-              View all
-            </Link>
-          </header>
-          <ProductGrid products={heroProducts} />
+            <p className="mt-10 text-center">
+              <Link href="/reviews" className="text-sm uppercase tracking-[0.12em] text-brand-700 underline underline-offset-8">
+                Read all reviews
+              </Link>
+            </p>
+          </div>
         </section>
       )}
 
@@ -218,16 +258,34 @@ export default async function HomePage() {
       <section className="border-t border-ink/10 bg-sand py-20">
         <div className="container-page max-w-3xl">
           <h2 className="mb-10 text-center font-display text-4xl">Frequently asked</h2>
-          <dl className="divide-y divide-ink/10">
+          <div className="divide-y divide-ink/10 border-y border-ink/10">
             {HOME_FAQS.map((faq) => (
-              <div key={faq.q} className="py-6">
-                <dt className="font-display text-lg text-ink">{faq.q}</dt>
-                <dd className="mt-2 text-sm leading-relaxed text-ink/65">{faq.a}</dd>
-              </div>
+              <details key={faq.q} className="group py-5">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 font-display text-lg text-ink [&::-webkit-details-marker]:hidden">
+                  {faq.q}
+                  <span aria-hidden="true" className="font-body text-xl text-ink/50 group-open:hidden">+</span>
+                  <span aria-hidden="true" className="hidden font-body text-xl text-ink/50 group-open:inline">−</span>
+                </summary>
+                <p className="mt-3 text-sm leading-relaxed text-ink/65">{faq.a}</p>
+              </details>
             ))}
-          </dl>
+          </div>
         </div>
       </section>
     </>
+  );
+}
+
+function SectionHeader({ eyebrow, title, href }: { eyebrow: string; title: string; href: string }) {
+  return (
+    <header className="mb-10 flex items-end justify-between">
+      <div>
+        <p className="eyebrow">{eyebrow}</p>
+        <h2 className="mt-3 font-display text-4xl">{title}</h2>
+      </div>
+      <Link href={href} className="text-sm uppercase tracking-[0.12em] text-brand-700 underline underline-offset-8">
+        View all
+      </Link>
+    </header>
   );
 }

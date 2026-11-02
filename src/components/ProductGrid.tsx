@@ -1,7 +1,8 @@
 import { ProductCard } from './ProductCard';
-import type { ProductCardData } from '@/lib/queries';
+import { getRatings, type ProductCardData } from '@/lib/queries';
+import { cn } from '@/lib/utils';
 
-export function ProductGrid({ products }: { products: ProductCardData[] }) {
+export async function ProductGrid({ products, className }: { products: ProductCardData[]; className?: string }) {
   if (!products.length) {
     return (
       <div className="col-span-full py-24 text-center">
@@ -10,10 +11,11 @@ export function ProductGrid({ products }: { products: ProductCardData[] }) {
       </div>
     );
   }
+  const ratings = await getRatings(products.map((p) => p.id));
   return (
-    <div className="grid grid-cols-2 gap-x-5 gap-y-10 lg:grid-cols-3 xl:grid-cols-4">
+    <div className={cn('grid grid-cols-2 gap-x-5 gap-y-10 lg:grid-cols-3 xl:grid-cols-4', className)}>
       {products.map((p, i) => (
-        <ProductCard key={p.id} product={p} priority={i < 4} />
+        <ProductCard key={p.id} product={p} priority={i < 4} rating={ratings.get(p.id)} />
       ))}
     </div>
   );

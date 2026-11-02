@@ -2,9 +2,14 @@ import { CartProvider } from '@/components/CartProvider';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { JsonLd } from '@/components/JsonLd';
+import { getStyleTiles } from '@/lib/queries';
 import { organizationJsonLd, websiteJsonLd } from '@/lib/seo';
 
-export default function StoreLayout({ children }: { children: React.ReactNode }) {
+export const revalidate = 300;
+
+export default async function StoreLayout({ children }: { children: React.ReactNode }) {
+  const styles = (await getStyleTiles()).map((tile) => tile.style);
+
   return (
     <>
       <a
@@ -15,7 +20,7 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
       </a>
       <JsonLd data={[organizationJsonLd(), websiteJsonLd()]} />
       <CartProvider>
-        <Header />
+        <Header styles={styles} />
         <main id="main">{children}</main>
         <Footer />
       </CartProvider>

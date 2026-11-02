@@ -154,6 +154,15 @@ or Clerk — `requireSession()` is the only thing the actions call.
 
 ---
 
+## Merchandising pages
+
+- **Best Sellers** (`/best-sellers`) ranks rugs by units on paid orders, then fills with featured and newest rugs.
+- **Shop by style** tiles and the Shop menu are built from the `style` values on active products, so a new style appears on its own.
+- **Reviews** are submitted on product pages and stay hidden until approved at `/admin/reviews`.
+- **Custom orders** (`/custom-orders`) arrive in `/admin/enquiries` with the subject "Custom order".
+
+---
+
 ## Deploying to Vercel
 
 **1. Push the repo to GitHub**, then import it at [vercel.com/new](https://vercel.com/new).

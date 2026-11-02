@@ -161,3 +161,111 @@ export async function listPosts({ page = 1, perPage = 9, tag }: { page?: number;
   ]);
   return { items, total, page, perPage, pages: Math.max(1, Math.ceil(total / perPage)) };
 }
+
+/* ------------------------------ merchandising ----------------------------- */
+
+/** Products ranked by units sold on paid orders, topped up with featured rugs. */
+export async function getBestSellers(take = 8) {
+  const sold = await prisma.orderItem.groupBy({
+    by: ['productId'],
+    where: { productId: { not: null }, order: { paymentStatus: 'PAID' } },
+    _sum: { quantity: true },
+    orderBy: { _sum: { quantity: 'desc' } },
+    take: take * 2,
+  });
+  const ids = sold.map((s) => s.productId as string);
+  const rows = await prisma.product.findMany({
+    where: { id: { in: ids }, isActive: true },
+    select: PRODUCT_CARD_SELECT,
+  });
+  const ranked = ids
+    .map((id) => rows.find((r) => r.id === id))
+    .filter((p): p is ProductCardData => Boolean(p))
+    .slice(0, take);
+
+  if (ranked.length >= take) return ranked;
+  const fill = await prisma.product.findMany({
+    where: { isActive: true, id: { notIn: ranked.map((p) => p.id) } },
+    select: PRODUCT_CARD_SELECT,
+    orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
+    take: take - ranked.length,
+  });
+  return [...ranked, ...fill];
+}
+
+export async function getNewArrivals(take = 8) {
+  return prisma.product.findMany({
+    where: { isActive: true },
+    select: PRODUCT_CARD_SELECT,
+    orderBy: { createdAt: 'desc' },
+    take,
+  });
+}
+
+/** One tile per style in the live catalogue, using its newest rug's image. */
+export async function getStyleTiles() {
+  const rows = await prisma.product.findMany({
+    where: { isActive: true, style: { not: null } },
+    select: { style: true, images: { select: { url: true }, orderBy: { sortOrder: 'asc' }, take: 1 } },
+    orderBy: { createdAt: 'desc' },
+  });
+  const tiles = new Map<string, { style: string; image: string | null; count: number }>();
+  for (const row of rows) {
+    const style = row.style as string;
+    const tile = tiles.get(style);
+    if (tile) {
+      tile.count += 1;
+      tile.image ??= row.images[0]?.url ?? null;
+    } else {
+      tiles.set(style, { style, image: row.images[0]?.url ?? null, count: 1 });
+    }
+  }
+  return [...tiles.values()].sort((a, b) => b.count - a.count || a.style.localeCompare(b.style));
+}
+
+/* --------------------------------- reviews -------------------------------- */
+
+export interface RatingSummary { average: number; count: number }
+
+export async function getRatings(productIds: string[]) {
+  const map = new Map<string, RatingSummary>();
+  if (!productIds.length) return map;
+  const rows = await prisma.review.groupBy({
+    by: ['productId'],
+    where: { isApproved: true, productId: { in: productIds } },
+    _avg: { rating: true },
+    _count: { _all: true },
+  });
+  for (const r of rows) map.set(r.productId, { average: r._avg.rating ?? 0, count: r._count._all });
+  return map;
+}
+
+export async function getProductReviews(productId: string) {
+  return prisma.review.findMany({
+    where: { productId, isApproved: true },
+    select: { id: true, name: true, rating: true, title: true, body: true, createdAt: true },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+  });
+}
+
+export async function getRecentReviews(take = 3) {
+  return prisma.review.findMany({
+    where: { isApproved: true, product: { isActive: true } },
+    select: {
+      id: true, name: true, rating: true, title: true, body: true, createdAt: true,
+      product: { select: { name: true, slug: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take,
+  });
+}
+
+export async function getReviewSummary(): Promise<RatingSummary> {
+  const row = await prisma.review.aggregate({
+    where: { isApproved: true, product: { isActive: true } },
+    _avg: { rating: true },
+    _count: { _all: true },
+  });
+  return { average: row._avg.rating ?? 0, count: row._count._all };
+}

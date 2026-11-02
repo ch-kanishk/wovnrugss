@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import { CartProvider } from '@/components/CartProvider';
+import { getStyleTiles } from '@/lib/queries';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 
-export default function NotFound() {
+export default async function NotFound() {
+  const styles = (await getStyleTiles()).map((tile) => tile.style);
+
   return (
     <CartProvider>
-      <Header />
+      <Header styles={styles} />
       <main id="main" className="container-page flex min-h-[60vh] flex-col items-center justify-center py-20 text-center">
         <p className="eyebrow">404</p>
         <h1 className="mt-4 font-display text-5xl">This page has unravelled</h1>
