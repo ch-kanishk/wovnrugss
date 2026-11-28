@@ -2,7 +2,7 @@
 
 A production-shaped storefront and admin for a Jaipur rug business, in the mould of
 jaipurrugs.com: SEO-first catalogue pages, a merchant admin for listings/orders/blog,
-and checkout through the **XPay** gateway.
+and checkout through the **Razorpay** gateway.
 
 **Stack:** Next.js 15 (App Router, RSC) · TypeScript · Tailwind CSS · Prisma · PostgreSQL
 
@@ -32,8 +32,8 @@ is a pooled connection.
 
 Admin: **http://localhost:3000/admin** — sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`.
 
-Out of the box `XPAY_MODE=mock`, so you can place a full test order without any gateway
-credentials — checkout redirects to a local stand-in for XPay's hosted page.
+With no Razorpay keys set (or `RAZORPAY_MODE=mock`), you can place a full test order without
+any gateway credentials — checkout redirects to a local stand-in for Razorpay Checkout.
 
 ---
 
@@ -41,39 +41,40 @@ credentials — checkout redirects to a local stand-in for XPay's hosted page.
 
 | Variable | What it does |
 | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | Canonical origin. Used for canonicals, OG tags, sitemap and the XPay return/webhook URLs. **Must match the origin you actually serve from.** |
+| `NEXT_PUBLIC_SITE_URL` | Canonical origin. Used for canonicals, OG tags, sitemap and the Razorpay callback/webhook URLs. **Must match the origin you actually serve from.** |
 | `DATABASE_URL` | Pooled PostgreSQL connection used by the app. |
 | `DIRECT_URL` | Unpooled connection, used only by migrations (a transaction pooler cannot run them). Without a pooler, set it the same as `DATABASE_URL`. |
 | `BLOB_READ_WRITE_TOKEN` | Set automatically by a Vercel Blob store. When absent locally, uploads fall back to `public/uploads`. |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | The single admin credential. |
 | `AUTH_SECRET` | HMAC key for the admin session cookie. Use 32+ random characters. |
-| `XPAY_MODE` | `mock` (no credentials needed), `test`, or `live`. |
-| `XPAY_BASE_URL`, `XPAY_MERCHANT_ID`, `XPAY_API_KEY`, `XPAY_SALT`, `XPAY_WEBHOOK_SECRET` | From your XPay merchant dashboard. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Dashboard → API Keys. `rzp_test_…` keys run in test mode, `rzp_live_…` in live. Empty → mock gateway. |
+| `RAZORPAY_WEBHOOK_SECRET` | The secret you set on the Razorpay webhook. |
+| `RAZORPAY_MODE` | Optional. `mock` forces the local mock gateway even with keys set. |
 | `FREE_SHIPPING_ABOVE`, `FLAT_SHIPPING_FEE`, `GST_PERCENT` | Store rules, in rupees / percent. |
 
 Money is stored as **integer paise** everywhere. Only `formatMoney()` converts for display.
 
 ---
 
-## Payments (XPay)
+## Payments (Razorpay)
 
-All gateway code lives in [`src/lib/xpay.ts`](src/lib/xpay.ts). The flow:
+All gateway code lives in [`src/lib/razorpay.ts`](src/lib/razorpay.ts). The flow (Standard Checkout):
 
 1. `POST /api/checkout` re-prices the cart **from the database** (client prices are never trusted),
-   writes a `PENDING` order, then calls XPay to create a payment order.
-2. The shopper is redirected to XPay's hosted page.
-3. XPay returns them to `/api/payments/xpay/callback`. That route does **not** trust the
-   browser — it re-queries XPay server-to-server before marking anything paid.
-4. XPay also calls `/api/payments/xpay/webhook`, the authoritative signal. Its HMAC-SHA256
-   signature is verified against the raw body before any write.
+   writes a `PENDING` order, then creates a Razorpay order (`receipt` = our order number).
+2. The browser opens Razorpay Checkout (`checkout.js`) in redirect mode for that order.
+3. Razorpay POSTs the result to `/api/payments/razorpay/callback?order=…`. That route does
+   **not** trust the browser — it verifies `razorpay_signature`
+   (HMAC-SHA256 of `order_id|payment_id` with the key secret) before marking anything paid.
+4. Razorpay also calls `/api/payments/razorpay/webhook`, the authoritative signal. The
+   `X-Razorpay-Signature` header is verified against the raw body before any write.
 
 `markOrderPaid()` is idempotent, so the callback and webhook racing each other cannot
 decrement stock twice.
 
-**If your XPay account uses different field names,** only `buildOrderPayload()` and
-`parseGatewayEvent()` need editing — nothing else touches the gateway.
-
-Point your XPay dashboard webhook at `https://your-domain.com/api/payments/xpay/webhook`.
+In the Razorpay dashboard (Settings → Webhooks), add `https://your-domain.com/api/payments/razorpay/webhook`
+with a secret (→ `RAZORPAY_WEBHOOK_SECRET`) and the events `order.paid`, `payment.captured` and
+`payment.failed`. Keep payment auto-capture on (the default).
 
 ---
 
@@ -190,12 +191,12 @@ Production *and* Preview:
 | `NEXT_PUBLIC_SITE_URL` | `https://your-domain.com` — no trailing slash |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | your real admin credentials |
 | `AUTH_SECRET` | `openssl rand -base64 32` |
-| `XPAY_MODE` | `live` (or `test` while integrating) |
-| `XPAY_BASE_URL`, `XPAY_MERCHANT_ID`, `XPAY_API_KEY`, `XPAY_SALT`, `XPAY_WEBHOOK_SECRET` | from the XPay dashboard |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | live keys (or `rzp_test_…` while integrating) |
+| `RAZORPAY_WEBHOOK_SECRET` | the secret set on the Razorpay webhook |
 | `STORE_CURRENCY`, `FREE_SHIPPING_ABOVE`, `FLAT_SHIPPING_FEE`, `GST_PERCENT` | store rules |
 
 `NEXT_PUBLIC_SITE_URL` is baked in at build time and is used for canonicals, OG tags, the
-sitemap **and the XPay return/webhook URLs** — if it is wrong, payments come back to the
+sitemap **and the Razorpay callback/webhook URLs** — if it is wrong, payments come back to the
 wrong origin. Change it and redeploy, do not just edit and restart.
 
 **5. Deploy.** The first deploy runs the migration and creates empty tables. To load the
@@ -209,7 +210,8 @@ A `DATABASE_URL` given on the command line always wins over `.env`, and `DIRECT_
 paired to it automatically — so this cannot accidentally target your local database.
 `npm run db:deploy` prints the host and database it is about to touch before running.
 
-**6. Point XPay at the webhook:** `https://your-domain.com/api/payments/xpay/webhook`.
+**6. Point Razorpay at the webhook:** `https://your-domain.com/api/payments/razorpay/webhook`
+(events `order.paid`, `payment.captured`, `payment.failed`).
 
 **7. Add your domain** (Settings → Domains) and update `NEXT_PUBLIC_SITE_URL` to match,
 then redeploy.

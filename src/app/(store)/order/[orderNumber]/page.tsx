@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { buildMetadata } from '@/lib/seo';
 import { formatMoney, formatDate } from '@/lib/utils';
+import { ClearCart } from '@/components/ClearCart';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,7 @@ const COPY: Record<string, { title: string; body: string; tone: string }> = {
   },
   pending: {
     title: 'Payment is being confirmed',
-    body: 'XPay has not finalised this payment yet. This page updates once the gateway confirms — we will also email you.',
+    body: 'Razorpay has not finalised this payment yet. This page updates once the gateway confirms — we will also email you.',
     tone: 'text-amber-700',
   },
   failed: {
@@ -47,6 +48,7 @@ export default async function OrderPage({
 
   return (
     <div className="container-page max-w-3xl py-16">
+      {state === 'paid' && <ClearCart />}
       <p className="eyebrow">Order {order.orderNumber}</p>
       <h1 className={`mt-3 font-display text-4xl ${copy.tone}`}>{copy.title}</h1>
       <p className="mt-3 text-sm leading-relaxed text-ink/65">{copy.body}</p>
@@ -62,7 +64,7 @@ export default async function OrderPage({
         </div>
         <div>
           <p className="label">Payment</p>
-          <p>{order.paymentStatus} · XPay</p>
+          <p>{order.paymentStatus} · Razorpay</p>
         </div>
       </div>
 

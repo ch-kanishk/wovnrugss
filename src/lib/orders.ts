@@ -29,8 +29,8 @@ export async function markOrderPaid(
       data: {
         status: 'PROCESSING',
         paymentStatus: 'PAID',
-        xpayPaymentId: paymentId ?? order.xpayPaymentId,
-        xpaySignature: signature ?? order.xpaySignature,
+        gatewayPaymentId: paymentId ?? order.gatewayPaymentId,
+        gatewaySignature: signature ?? order.gatewaySignature,
         paymentRaw: raw ? JSON.stringify(raw) : order.paymentRaw,
       },
       include: { items: true },

@@ -115,11 +115,11 @@ model Order {
   total       Int
   currency    String @default("INR")
 
-  // Payment (XPay)
-  paymentProvider String? @default("xpay")
-  xpayOrderId     String?
-  xpayPaymentId   String?
-  xpaySignature   String?
+  // Payment (Razorpay)
+  paymentProvider  String? @default("razorpay")
+  gatewayOrderId   String? // razorpay order_id (order_xxx)
+  gatewayPaymentId String? // razorpay payment_id (pay_xxx)
+  gatewaySignature String?
   paymentRaw      String?  // JSON blob of gateway response
 
   trackingNumber String?

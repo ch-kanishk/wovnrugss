@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { priceCart } from '@/lib/pricing';
-import { createPaymentOrder } from '@/lib/xpay';
+import { createPaymentOrder } from '@/lib/razorpay';
 import { orderNumber } from '@/lib/utils';
 import { site } from '@/lib/config';
 
@@ -79,28 +79,43 @@ export async function POST(req: Request) {
       },
     });
 
-    const payment = await createPaymentOrder({
-      orderNumber: order.orderNumber,
-      amount: order.total,
-      currency: order.currency,
-      customer: {
-        name: `${customer.firstName} ${customer.lastName}`,
-        email: customer.email,
-        phone: customer.phone,
-      },
-      returnUrl: `${site.url}/api/payments/xpay/callback`,
-      webhookUrl: `${site.url}/api/payments/xpay/webhook`,
-      description: `${site.name} order ${order.orderNumber}`,
-    });
+    const payment = await createPaymentOrder(
+      { orderNumber: order.orderNumber, amount: order.total, currency: order.currency },
+      site.url
+    );
 
     await prisma.order.update({
       where: { id: order.id },
-      data: { xpayOrderId: payment.gatewayOrderId, paymentRaw: JSON.stringify(payment.raw) },
+      data: {
+        paymentProvider: 'razorpay',
+        gatewayOrderId: payment.gatewayOrderId,
+        paymentRaw: JSON.stringify(payment.raw),
+      },
     });
 
+    if (payment.mock) {
+      return NextResponse.json({ orderNumber: order.orderNumber, paymentUrl: payment.paymentUrl });
+    }
+
+    // Options for Razorpay Checkout (checkout.js) in redirect mode.
     return NextResponse.json({
       orderNumber: order.orderNumber,
-      paymentUrl: payment.paymentUrl,
+      razorpay: {
+        key: payment.keyId,
+        order_id: payment.gatewayOrderId,
+        amount: order.total,
+        currency: order.currency,
+        name: site.name,
+        description: `Order ${order.orderNumber}`,
+        prefill: {
+          name: `${customer.firstName} ${customer.lastName}`,
+          email: customer.email,
+          contact: customer.phone,
+        },
+        notes: { order_number: order.orderNumber },
+        callback_url: `${site.url}/api/payments/razorpay/callback?order=${encodeURIComponent(order.orderNumber)}`,
+        redirect: true,
+      },
     });
   } catch (err) {
     console.error('[checkout]', err);

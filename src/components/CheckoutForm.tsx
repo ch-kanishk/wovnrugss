@@ -17,6 +17,26 @@ const INDIAN_STATES = [
   'Uttar Pradesh','Uttarakhand','West Bengal','Other / Outside India',
 ];
 
+declare global {
+  interface Window {
+    Razorpay?: any;
+  }
+}
+
+const RAZORPAY_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
+
+function loadRazorpay(): Promise<void> {
+  if (typeof window !== 'undefined' && window.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = RAZORPAY_SRC;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('Could not load Razorpay. Check your connection and retry.'));
+    document.body.appendChild(s);
+  });
+}
+
 export function CheckoutForm() {
   const { lines, ready, clear } = useCart();
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -75,9 +95,29 @@ export function CheckoutForm() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Checkout failed.');
-      // Cart is cleared only after the order row exists; the order page can restore context.
-      clear();
-      window.location.href = data.paymentUrl;
+
+      if (data.paymentUrl) {
+        // Mock gateway (local dev without Razorpay keys).
+        clear();
+        window.location.href = data.paymentUrl;
+        return;
+      }
+
+      await loadRazorpay();
+      const rzp = new window.Razorpay({
+        ...data.razorpay,
+        theme: { color: '#1f2937' },
+        modal: {
+          // Shopper closed the popup without paying — keep the cart so they can retry.
+          ondismiss: () => {
+            setError('Payment was cancelled. You can try again.');
+            setSubmitting(false);
+          },
+        },
+      });
+      // Razorpay redirects to our callback once the shopper pays; the order
+      // page clears the cart. Clearing here would lose it if the popup is closed.
+      rzp.open();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Checkout failed.');
       setSubmitting(false);
@@ -187,10 +227,10 @@ export function CheckoutForm() {
         {error && <p role="alert" className="mt-4 text-sm text-red-600">{error}</p>}
 
         <button type="submit" disabled={submitting || !quote} className="btn-primary mt-6 w-full">
-          {submitting ? 'Redirecting to XPay…' : 'Pay securely with XPay'}
+          {submitting ? 'Opening Razorpay…' : 'Pay securely with Razorpay'}
         </button>
         <p className="mt-4 text-center text-[11px] leading-relaxed text-ink/45">
-          You will be redirected to XPay&rsquo;s secure page to complete payment. We never see or store your card details.
+          Pay by UPI, card, netbanking or wallet through Razorpay&rsquo;s secure checkout. We never see or store your card details.
         </p>
       </aside>
     </form>
