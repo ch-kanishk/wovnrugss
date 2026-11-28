@@ -16,7 +16,8 @@ const ALLOWED: Record<string, string> = {
  * Image upload for the admin.
  *
  * Storage is chosen at runtime:
- *  - BLOB_READ_WRITE_TOKEN present (Vercel)  -> Vercel Blob
+ *  - BLOB_READ_WRITE_TOKEN present          -> Vercel Blob (works on any host,
+ *                                             including Hostinger)
  *  - otherwise (local dev)                   -> public/uploads on disk
  *
  * The local branch cannot be used on Vercel: serverless filesystems are

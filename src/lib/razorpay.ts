@@ -12,7 +12,7 @@
  *      with X-Razorpay-Signature over the raw body using the webhook secret.
  *
  * Test vs live is decided by the key itself (rzp_test_… / rzp_live_…).
- * Set RAZORPAY_MODE=mock (or leave the keys empty) to run checkout locally:
+ * In dev, leave the keys empty (or set RAZORPAY_MODE=mock) to run checkout locally:
  * the app then routes to /checkout/mock-gateway which simulates success.
  */
 import crypto from 'crypto';
@@ -29,9 +29,10 @@ export interface RazorpayConfig {
 export function getRazorpayConfig(): RazorpayConfig {
   const keyId = process.env.RAZORPAY_KEY_ID || '';
   const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
-  // Missing keys only fall back to the mock gateway outside Vercel production —
-  // a live store must never accept simulated payments by accident.
-  const isProd = process.env.VERCEL_ENV === 'production';
+  // Missing keys only fall back to the mock gateway in development — a live
+  // store (Hostinger, Vercel, `next start`) must never accept simulated payments
+  // by accident. Set RAZORPAY_MODE=mock to force it, e.g. for a local `npm start`.
+  const isProd = process.env.NODE_ENV === 'production';
   return {
     mock: process.env.RAZORPAY_MODE === 'mock' || (!isProd && (!keyId || !keySecret)),
     keyId,

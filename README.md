@@ -32,8 +32,8 @@ is a pooled connection.
 
 Admin: **http://localhost:3000/admin** — sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`.
 
-With no Razorpay keys set (or `RAZORPAY_MODE=mock`), you can place a full test order without
-any gateway credentials — checkout redirects to a local stand-in for Razorpay Checkout.
+In development, with no Razorpay keys set (or with `RAZORPAY_MODE=mock`), you can place a full
+test order without any gateway credentials — checkout redirects to a local stand-in for Razorpay Checkout.
 
 ---
 
@@ -47,7 +47,7 @@ any gateway credentials — checkout redirects to a local stand-in for Razorpay 
 | `BLOB_READ_WRITE_TOKEN` | Set automatically by a Vercel Blob store. When absent locally, uploads fall back to `public/uploads`. |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | The single admin credential. |
 | `AUTH_SECRET` | HMAC key for the admin session cookie. Use 32+ random characters. |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Dashboard → API Keys. `rzp_test_…` keys run in test mode, `rzp_live_…` in live. Empty → mock gateway. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Dashboard → API Keys. `rzp_test_…` keys run in test mode, `rzp_live_…` in live. Empty in dev → mock gateway; empty in production → checkout refuses to take payment. |
 | `RAZORPAY_WEBHOOK_SECRET` | The secret you set on the Razorpay webhook. |
 | `RAZORPAY_MODE` | Optional. `mock` forces the local mock gateway even with keys set. |
 | `FREE_SHIPPING_ABOVE`, `FLAT_SHIPPING_FEE`, `GST_PERCENT` | Store rules, in rupees / percent. |
@@ -242,3 +242,36 @@ SKUs, and multi-currency.
 | `npm run db:deploy` | Apply pending migrations (what CI/Vercel runs) |
 | `npm run db:seed` | Reseed demo catalogue (**deletes existing products, orders and posts**) |
 | `npm run db:studio` | Prisma Studio |
+
+---
+
+## Deploying to Hostinger (Business / Cloud web hosting)
+
+hPanel → **Websites → Add website → Node.js Web App** → connect the GitHub repo, branch `main`.
+
+| Setting | Value |
+| --- | --- |
+| Framework | Next.js |
+| Node version | 20 or 22 |
+| Build command | `npm run build` (runs Prisma generate + `migrate deploy`, then `next build`) |
+| Start command | `npm start` |
+| Output directory | `.next` |
+
+**Environment variables** (add them in the app's settings *before* the first build; the build
+connects to the database):
+
+| Variable | Value |
+| --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | `https://your-domain.com`, no trailing slash, baked in at build time |
+| `NEXT_PUBLIC_SITE_NAME` | `Bonanza Rugs` |
+| `DATABASE_URL`, `DIRECT_URL` | Your external PostgreSQL (Hostinger shared/cloud hosting has MySQL only). Reuse the current Neon/Vercel Postgres strings. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `AUTH_SECRET` | admin login |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay |
+| `BLOB_READ_WRITE_TOKEN` | Copy it from the Vercel Blob store. Without it, admin image uploads go to local disk, which a redeploy can wipe. |
+| `STORE_CURRENCY`, `FREE_SHIPPING_ABOVE`, `FLAT_SHIPPING_FEE`, `GST_PERCENT` | store rules |
+
+Then point the domain at the app in hPanel, enable SSL, and set the Razorpay webhook to
+`https://your-domain.com/api/payments/razorpay/webhook`.
+
+If Vercel is still connected to the same repo, it keeps deploying every push too. Disconnect
+it (Vercel → Project → Settings → Git) once Hostinger is serving the domain.

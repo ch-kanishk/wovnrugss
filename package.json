@@ -2,6 +2,9 @@
   "name": "bonanzarugs",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "node scripts/prisma-run.mjs generate && node scripts/prisma-run.mjs migrate deploy && next build",
