@@ -3,6 +3,8 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
+  // Prerender with few workers: each one holds its own database connection.
+  experimental: { cpus: 2 },
   images: {
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [

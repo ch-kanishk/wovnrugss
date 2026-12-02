@@ -289,26 +289,61 @@ Come and see for yourself: our studio in Sitapura is open to visitors, and our l
   },
 ];
 
-async function main() {
-  console.log('Seeding Bonanza Rugs…');
+const REVIEWERS = [
+  { name: 'Ananya Mehta', city: 'Mumbai' }, { name: 'Rohan Kapoor', city: 'Delhi' },
+  { name: 'Priya Iyer', city: 'Bengaluru' }, { name: 'Sameer Joshi', city: 'Pune' },
+  { name: 'Kavya Reddy', city: 'Hyderabad' }, { name: 'Arjun Malhotra', city: 'Gurugram' },
+  { name: 'Neha Agarwal', city: 'Kolkata' }, { name: 'Vikram Singh', city: 'Jaipur' },
+  { name: 'Ishita Bose', city: 'Chennai' }, { name: 'Karan Shah', city: 'Ahmedabad' },
+];
 
-  await prisma.orderItem.deleteMany();
-  await prisma.order.deleteMany();
-  await prisma.productImage.deleteMany();
-  await prisma.product.deleteMany();
-  await prisma.category.deleteMany();
-  await prisma.post.deleteMany();
+const REVIEW_TEXTS: { rating: number; title: string; body: string }[] = [
+  { rating: 5, title: 'Even better in person', body: 'The photos do not do the colours justice. The wool has a soft sheen and the pile is dense — it has completely changed our living room.' },
+  { rating: 5, title: 'Worth every rupee', body: 'You can feel the quality the moment you unroll it. Packed beautifully, arrived on the date promised, and the team called ahead before delivery.' },
+  { rating: 4, title: 'Lovely rug, slight shedding at first', body: 'Some shedding for the first two weeks, which the care card warned about. It has settled now and looks wonderful under our dining table.' },
+  { rating: 5, title: 'Heirloom quality', body: 'We visited the Sitapura studio before ordering and watched the weavers at work. Knowing who made it makes it even more special.' },
+  { rating: 5, title: 'Perfect size advice', body: 'I was about to order the smaller size — the team suggested going up one, and they were right. The room finally feels finished.' },
+  { rating: 4, title: 'Beautiful, colour slightly warmer than expected', body: 'A touch warmer in tone than on my screen, but honestly it works better with our wood floors. Very happy overall.' },
+  { rating: 5, title: 'Gifted it to my parents', body: 'Bought this for my parents’ anniversary and they love it. Easy return policy gave me confidence ordering something this expensive online.' },
+  { rating: 5, title: 'Soft underfoot, easy to clean', body: 'We have a toddler and a dog. A spill came straight out with a damp cloth. Still looks new after three months.' },
+];
+
+const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-');
+
+/**
+ * Create-only by default: existing rows (matched by slug / SKU / product+email)
+ * are left untouched, and nothing is deleted — so it is safe to run against a
+ * live database to fill an empty store with demo content.
+ * Pass --reset to wipe catalogue, orders and posts first (local development only).
+ */
+async function main() {
+  const reset = process.argv.includes('--reset');
+  console.log(`Seeding Bonanza Rugs${reset ? ' (reset)' : ''}…`);
+
+  if (reset) {
+    await prisma.review.deleteMany();
+    await prisma.orderItem.deleteMany();
+    await prisma.order.deleteMany();
+    await prisma.productImage.deleteMany();
+    await prisma.product.deleteMany();
+    await prisma.category.deleteMany();
+    await prisma.post.deleteMany();
+  }
 
   const categoryIds: Record<string, string> = {};
   for (const cat of CATEGORIES) {
-    const created = await prisma.category.create({ data: cat });
-    categoryIds[cat.slug] = created.id;
+    const row = await prisma.category.upsert({ where: { slug: cat.slug }, update: {}, create: cat });
+    categoryIds[cat.slug] = row.id;
   }
   console.log(`  ${CATEGORIES.length} collections`);
 
+  let createdProducts = 0;
+  const productIds: string[] = [];
   for (const [i, p] of PRODUCTS.entries()) {
-    const slug = p.name.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-');
-    await prisma.product.create({
+    const slug = slugify(p.name);
+    const existing = await prisma.product.findFirst({ where: { OR: [{ sku: p.sku }, { slug }] }, select: { id: true } });
+    if (existing) { productIds.push(existing.id); continue; }
+    const row = await prisma.product.create({
       data: {
         sku: p.sku,
         name: p.name,
@@ -330,6 +365,8 @@ async function main() {
         lengthCm: p.lengthCm,
         pileHeight: p.pileHeight,
         knotsPerSqIn: p.knotsPerSqIn ?? null,
+        // Stagger creation dates so "New Arrivals" has a meaningful order.
+        createdAt: new Date(Date.now() - (PRODUCTS.length - i) * 3 * 24 * 60 * 60 * 1000),
         images: {
           create: [
             { url: RUG_IMAGES[i % RUG_IMAGES.length], alt: p.name, sortOrder: 0 },
@@ -339,10 +376,14 @@ async function main() {
         },
       },
     });
+    productIds.push(row.id);
+    createdProducts++;
   }
-  console.log(`  ${PRODUCTS.length} products`);
+  console.log(`  ${PRODUCTS.length} products (${createdProducts} new)`);
 
+  let createdPosts = 0;
   for (const [i, post] of POSTS.entries()) {
+    if (await prisma.post.findUnique({ where: { slug: post.slug }, select: { id: true } })) continue;
     await prisma.post.create({
       data: {
         ...post,
@@ -351,8 +392,28 @@ async function main() {
         metaDescription: post.excerpt.slice(0, 158),
       },
     });
+    createdPosts++;
   }
-  console.log(`  ${POSTS.length} blog posts`);
+  console.log(`  ${POSTS.length} blog posts (${createdPosts} new)`);
+
+  // Two approved reviews per product, rotating through reviewers and texts.
+  for (const [i, productId] of productIds.entries()) {
+    for (let k = 0; k < 2; k++) {
+      const who = REVIEWERS[(i * 2 + k) % REVIEWERS.length];
+      const text = REVIEW_TEXTS[(i * 3 + k) % REVIEW_TEXTS.length];
+      const email = `${who.name.toLowerCase().replace(/\s+/g, '.')}@example.com`;
+      await prisma.review.upsert({
+        where: { productId_email: { productId, email } },
+        update: {},
+        create: {
+          productId, email, name: `${who.name}, ${who.city}`,
+          rating: text.rating, title: text.title, body: text.body, isApproved: true,
+          createdAt: new Date(Date.now() - (i * 2 + k + 1) * 4 * 24 * 60 * 60 * 1000),
+        },
+      });
+    }
+  }
+  console.log(`  ${productIds.length * 2} reviews`);
   console.log('Done.');
 }
 
