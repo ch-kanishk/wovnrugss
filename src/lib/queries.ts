@@ -4,7 +4,8 @@ import { prisma } from './db';
 export const PRODUCT_CARD_SELECT = {
   id: true, name: true, slug: true, sku: true, price: true, compareAt: true,
   currency: true, stock: true, material: true, technique: true, style: true,
-  colorFamily: true, shape: true, sizeLabel: true, isFeatured: true,
+  colorFamily: true, shape: true, sizeLabel: true, isFeatured: true, pricesVary: true,
+  _count: { select: { variants: true } },
   images: { select: { url: true, alt: true }, orderBy: { sortOrder: 'asc' as const }, take: 2 },
 } satisfies Prisma.ProductSelect;
 
@@ -124,6 +125,7 @@ export async function getProductBySlug(slug: string) {
     where: { slug, isActive: true },
     include: {
       images: { orderBy: { sortOrder: 'asc' } },
+      variants: { orderBy: { sortOrder: 'asc' } },
       category: { select: { name: true, slug: true } },
     },
   });
@@ -221,6 +223,54 @@ export async function getStyleTiles() {
     }
   }
   return [...tiles.values()].sort((a, b) => b.count - a.count || a.style.localeCompare(b.style));
+}
+
+export interface ShopMenuGroup {
+  key: string;
+  title: string;
+  tiles: { label: string; href: string; image: string | null }[];
+}
+
+/** The Shop mega-menu: every style, colour, shape and technique in the live catalogue, each with a rug photo. */
+export async function getShopMenu(): Promise<ShopMenuGroup[]> {
+  const rows = await prisma.product.findMany({
+    where: { isActive: true },
+    select: {
+      style: true, colorFamily: true, shape: true, technique: true,
+      images: { select: { url: true }, orderBy: { sortOrder: 'asc' }, take: 1 },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  const facets = [
+    { key: 'style', title: 'Shop by Style', field: 'style', param: 'style' },
+    { key: 'color', title: 'Shop by Colour', field: 'colorFamily', param: 'color' },
+    { key: 'shape', title: 'Shop by Shape', field: 'shape', param: 'shape' },
+    { key: 'technique', title: 'Shop by Type', field: 'technique', param: 'technique' },
+  ] as const;
+
+  return facets
+    .map((facet) => {
+      const seen = new Map<string, { image: string | null; count: number }>();
+      for (const row of rows) {
+        const value = row[facet.field];
+        if (!value) continue;
+        const entry = seen.get(value) ?? { image: null, count: 0 };
+        entry.count += 1;
+        entry.image ??= row.images[0]?.url ?? null;
+        seen.set(value, entry);
+      }
+      const tiles = [...seen.entries()]
+        .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+        .slice(0, 12)
+        .map(([value, entry]) => ({
+          label: `${value} Rugs`,
+          href: `/rugs?${facet.param}=${encodeURIComponent(value)}`,
+          image: entry.image,
+        }));
+      return { key: facet.key, title: facet.title, tiles };
+    })
+    .filter((group) => group.tiles.length > 0);
 }
 
 /* --------------------------------- reviews -------------------------------- */

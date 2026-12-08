@@ -5,6 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { saveProduct, type ActionState } from '@/app/admin/actions';
 import { slugify } from '@/lib/utils';
+import { parseVariations } from '@/lib/variations';
+import { VariationsEditor, type VariantInput } from './VariationsEditor';
 
 interface Props {
   product?: {
@@ -14,6 +16,7 @@ interface Props {
     shape: string | null; sizeLabel: string | null; widthCm: number | null; lengthCm: number | null;
     pileHeight: string | null; knotsPerSqIn: number | null; metaTitle: string | null; metaDescription: string | null;
     isActive: boolean; isFeatured: boolean; images: { url: string }[];
+    variations: unknown; pricesVary: boolean; quantitiesVary: boolean; skusVary: boolean; variants: VariantInput[];
   };
   categories: { id: string; name: string }[];
 }
@@ -31,6 +34,11 @@ export function ProductForm({ product, categories }: Props) {
   const [slug, setSlug] = useState(product?.slug ?? '');
   const [slugTouched, setSlugTouched] = useState(Boolean(product));
   const [uploading, setUploading] = useState(false);
+  // Which of the sidebar fields the variations table has taken over.
+  const [mode, setMode] = useState({
+    pricesVary: Boolean(product?.pricesVary && product.variants.length),
+    quantitiesVary: Boolean(product?.quantitiesVary && product.variants.length),
+  });
   // React resets uncontrolled fields once the action resolves, so a validation
   // error would otherwise wipe the form. `state.values` restores what was typed.
   const kept = (field: string, fallback: string | number | null | undefined) =>
@@ -153,6 +161,17 @@ export function ProductForm({ product, categories }: Props) {
             </div>
           </section>
 
+          <VariationsEditor
+            onModeChange={setMode}
+            initial={product && {
+              variations: parseVariations(product.variations),
+              pricesVary: product.pricesVary,
+              quantitiesVary: product.quantitiesVary,
+              skusVary: product.skusVary,
+              variants: product.variants,
+            }}
+          />
+
           {/* Images */}
           <section className="card p-6">
             <h2 className="mb-1 font-display text-xl">Images</h2>
@@ -239,10 +258,14 @@ export function ProductForm({ product, categories }: Props) {
             <div className="space-y-4">
               <div>
                 <label htmlFor="price" className="label">Price (₹) *</label>
-                <input
-                  id="price" name="price" type="number" min={1} step="0.01" required
-                  defaultValue={kept('price', product ? product.price / 100 : '')} className="input"
-                />
+                {mode.pricesVary ? (
+                  <p className="text-xs text-ink/55">Set per variation in the table. The shop shows the lowest as “From ₹…”.</p>
+                ) : (
+                  <input
+                    id="price" name="price" type="number" min={1} step="0.01" required
+                    defaultValue={kept('price', product ? product.price / 100 : '')} className="input"
+                  />
+                )}
               </div>
               <div>
                 <label htmlFor="compareAt" className="label">MRP / compare-at (₹)</label>
@@ -253,7 +276,11 @@ export function ProductForm({ product, categories }: Props) {
               </div>
               <div>
                 <label htmlFor="stock" className="label">Stock quantity</label>
-                <input id="stock" name="stock" type="number" min={0} defaultValue={kept('stock', product?.stock ?? 1)} className="input" />
+                {mode.quantitiesVary ? (
+                  <p className="text-xs text-ink/55">Set per variation in the table.</p>
+                ) : (
+                  <input id="stock" name="stock" type="number" min={0} defaultValue={kept('stock', product?.stock ?? 1)} className="input" />
+                )}
               </div>
             </div>
           </section>

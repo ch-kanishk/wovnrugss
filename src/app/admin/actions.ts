@@ -9,6 +9,8 @@ import {
   SESSION_COOKIE, SESSION_MAX_AGE, checkCredentials, createSessionToken, requireSession,
 } from '@/lib/auth';
 import { slugify } from '@/lib/utils';
+import type { Prisma } from '@prisma/client';
+import { MAX_COMBINATIONS, MAX_OPTIONS, MAX_VARIATIONS, combinations, variantKey, type Variation } from '@/lib/variations';
 
 export type ActionState = {
   error?: string;
@@ -86,6 +88,81 @@ const productSchema = z.object({
   isFeatured: z.coerce.boolean().default(false),
 });
 
+const variationFormSchema = z.object({
+  variations: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, 'Every variation needs a name').max(40),
+        options: z.array(z.string().trim().min(1).max(60)).min(1, 'Every variation needs at least one option').max(MAX_OPTIONS),
+      })
+    )
+    .max(MAX_VARIATIONS),
+  pricesVary: z.boolean().default(false),
+  quantitiesVary: z.boolean().default(false),
+  skusVary: z.boolean().default(false),
+  variants: z
+    .array(
+      z.object({
+        options: z.array(z.string()),
+        price: z.number().nullable().optional(), // rupees
+        stock: z.number().int().min(0).nullable().optional(),
+        sku: z.string().trim().max(80).nullable().optional(),
+      })
+    )
+    .default([]),
+});
+
+/** Validates the variations editor's JSON and expands it into one row per combination. */
+function parseVariations(formData: FormData) {
+  const rawJson = String(formData.get('variationsJson') ?? '').trim();
+  const empty = { variations: [] as Variation[], pricesVary: false, quantitiesVary: false, skusVary: false, variants: [] as VariantRow[] };
+  if (!rawJson) return empty;
+
+  let json: unknown;
+  try { json = JSON.parse(rawJson); } catch { throw new Error('Could not read the variations. Please try again.'); }
+  const parsed = variationFormSchema.parse(json);
+  if (!parsed.variations.length) return empty;
+
+  const dupe = (list: string[]) => new Set(list.map((x) => x.toLowerCase())).size !== list.length;
+  if (dupe(parsed.variations.map((v) => v.name))) throw new Error('Two variations have the same name.');
+  for (const v of parsed.variations) {
+    if (dupe(v.options)) throw new Error(`“${v.name}” has the same option twice.`);
+  }
+
+  const combos = combinations(parsed.variations);
+  if (combos.length > MAX_COMBINATIONS) {
+    throw new Error(`These variations make ${combos.length} combinations — the limit is ${MAX_COMBINATIONS}. Remove some options.`);
+  }
+
+  const submitted = new Map(parsed.variants.map((v) => [variantKey(v.options.map((o) => o.trim())), v]));
+  const variants: VariantRow[] = combos.map((options, i) => {
+    const row = submitted.get(variantKey(options));
+    const label = options.join(' / ');
+    let price: number | null = null;
+    if (parsed.pricesVary) {
+      if (!row?.price || row.price <= 0) throw new Error(`Enter a price for “${label}”.`);
+      price = Math.round(row.price * 100);
+    }
+    return {
+      options,
+      price,
+      stock: parsed.quantitiesVary ? row?.stock ?? 0 : null,
+      sku: parsed.skusVary ? row?.sku || null : null,
+      sortOrder: i,
+    };
+  });
+
+  return {
+    variations: parsed.variations,
+    pricesVary: parsed.pricesVary,
+    quantitiesVary: parsed.quantitiesVary,
+    skusVary: parsed.skusVary,
+    variants,
+  };
+}
+
+interface VariantRow { options: string[]; price: number | null; stock: number | null; sku: string | null; sortOrder: number }
+
 function blankToUndefined(v: FormDataEntryValue | null) {
   const s = v === null ? '' : String(v).trim();
   return s === '' ? undefined : s;
@@ -93,15 +170,20 @@ function blankToUndefined(v: FormDataEntryValue | null) {
 
 /** Turns the product form into validated data. Prices arrive in rupees, stored in paise. */
 async function parseProductForm(formData: FormData) {
+  const v = parseVariations(formData);
+  // With per-variation prices/quantities the listing shows the lowest price and the total stock.
+  const fromPrice = v.pricesVary ? Math.min(...v.variants.map((x) => x.price ?? 0)) / 100 : null;
+  const totalStock = v.quantitiesVary ? v.variants.reduce((sum, x) => sum + (x.stock ?? 0), 0) : null;
+
   const raw = {
     name: String(formData.get('name') ?? ''),
     slug: blankToUndefined(formData.get('slug')),
     sku: String(formData.get('sku') ?? ''),
     shortDesc: blankToUndefined(formData.get('shortDesc')),
     description: blankToUndefined(formData.get('description')),
-    price: formData.get('price'),
+    price: fromPrice ?? formData.get('price'),
     compareAt: blankToUndefined(formData.get('compareAt')),
-    stock: formData.get('stock') ?? 0,
+    stock: totalStock ?? formData.get('stock') ?? 0,
     categoryId: blankToUndefined(formData.get('categoryId')),
     material: blankToUndefined(formData.get('material')),
     technique: blankToUndefined(formData.get('technique')),
@@ -150,8 +232,13 @@ async function parseProductForm(formData: FormData) {
       metaDescription: parsed.metaDescription ?? null,
       isActive: parsed.isActive,
       isFeatured: parsed.isFeatured,
+      variations: v.variations as unknown as Prisma.InputJsonValue,
+      pricesVary: v.pricesVary,
+      quantitiesVary: v.quantitiesVary,
+      skusVary: v.skusVary,
     },
     images,
+    variants: v.variants,
   };
 }
 
@@ -175,25 +262,35 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
   }
 
   try {
-    if (id) {
-      await prisma.product.update({
-        where: { id },
-        data: {
-          ...payload.data,
-          images: {
-            deleteMany: {},
-            create: payload.images.map((url, i) => ({ url, alt: payload.data.name, sortOrder: i })),
-          },
-        },
-      });
-    } else {
-      await prisma.product.create({
-        data: {
-          ...payload.data,
-          images: { create: payload.images.map((url, i) => ({ url, alt: payload.data.name, sortOrder: i })) },
-        },
-      });
-    }
+    const { data, images, variants } = payload;
+    const imageRows = images.map((url, i) => ({ url, alt: data.name, sortOrder: i }));
+    await prisma.$transaction(
+      async (tx) => {
+        const product = id
+          ? await tx.product.update({ where: { id }, data: { ...data, images: { deleteMany: {}, create: imageRows } } })
+          : await tx.product.create({ data: { ...data, images: { create: imageRows } } });
+
+        // Keep the ids of combinations that still exist, so carts and past orders keep pointing at them.
+        const existing = await tx.productVariant.findMany({ where: { productId: product.id } });
+        const byKey = new Map(existing.map((e) => [variantKey(e.options), e]));
+        const keep = new Set<string>();
+        const fresh: (VariantRow & { productId: string })[] = [];
+        for (const row of variants) {
+          const match = byKey.get(variantKey(row.options));
+          if (!match || keep.has(match.id)) { fresh.push({ ...row, productId: product.id }); continue; }
+          keep.add(match.id);
+          if (match.price !== row.price || match.stock !== row.stock || match.sku !== row.sku || match.sortOrder !== row.sortOrder) {
+            await tx.productVariant.update({
+              where: { id: match.id },
+              data: { price: row.price, stock: row.stock, sku: row.sku, sortOrder: row.sortOrder },
+            });
+          }
+        }
+        await tx.productVariant.deleteMany({ where: { productId: product.id, id: { notIn: [...keep] } } });
+        if (fresh.length) await tx.productVariant.createMany({ data: fresh });
+      },
+      { timeout: 60_000, maxWait: 20_000 }
+    );
   } catch (err) {
     return { error: friendlyError(err), values: formValues(formData) };
   }

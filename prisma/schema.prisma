@@ -64,7 +64,15 @@ model Product {
   categoryId String?
   category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
+  // Variations (Etsy-style): up to 3, e.g. [{"name":"Size","options":["3x5 Feet","4x6 Feet"]}].
+  // Every combination of options is one ProductVariant row.
+  variations     Json    @default("[]")
+  pricesVary     Boolean @default(false) // variant.price overrides price; price holds the lowest
+  quantitiesVary Boolean @default(false) // variant.stock is authoritative; stock holds the sum
+  skusVary       Boolean @default(false) // variant.sku overrides sku
+
   images     ProductImage[]
+  variants   ProductVariant[]
   orderItems OrderItem[]
   reviews    Review[]
 
@@ -83,6 +91,19 @@ model ProductImage {
   url       String
   alt       String?
   sortOrder Int     @default(0)
+
+  @@index([productId])
+}
+
+model ProductVariant {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  options   String[] // one value per Product.variations entry, same order
+  price     Int?     // paise; used when product.pricesVary
+  stock     Int?     // used when product.quantitiesVary
+  sku       String?  // used when product.skusVary
+  sortOrder Int      @default(0)
 
   @@index([productId])
 }
@@ -141,11 +162,12 @@ model OrderItem {
   order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   productId String?
   product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variantId String?  // plain id, no FK: variants can be regenerated when a listing is edited
 
   // Snapshot at purchase time
   name      String
   sku       String
-  sizeLabel String?
+  sizeLabel String?  // the chosen variation ("Size: 3x5 Feet") when the product has variations
   image     String?
   unitPrice Int
   quantity  Int

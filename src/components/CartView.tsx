@@ -3,7 +3,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCart } from './CartProvider';
-import { formatMoney } from '@/lib/utils';
+import { ChargedInInrNote, Money } from './Money';
+import { lineKey } from '@/lib/cart';
 
 export function CartView() {
   const { lines, subtotal, setQuantity, remove, ready } = useCart();
@@ -24,7 +25,7 @@ export function CartView() {
     <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_380px]">
       <ul className="divide-y divide-ink/10 border-y border-ink/10">
         {lines.map((line) => (
-          <li key={line.productId} className="flex gap-5 py-6">
+          <li key={lineKey(line)} className="flex gap-5 py-6">
             <Link href={`/rugs/${line.slug}`} className="relative h-32 w-24 shrink-0 overflow-hidden bg-sand">
               {line.image && <Image src={line.image} alt={line.name} fill sizes="96px" className="object-cover" />}
             </Link>
@@ -43,21 +44,21 @@ export function CartView() {
                 <div className="flex items-center border border-ink/15">
                   <button
                     type="button"
-                    onClick={() => setQuantity(line.productId, line.quantity - 1)}
+                    onClick={() => setQuantity(lineKey(line), line.quantity - 1)}
                     className="px-2.5 py-1.5 text-ink/60 hover:text-ink"
                     aria-label={`Decrease quantity of ${line.name}`}
                   >−</button>
                   <span className="min-w-8 px-2 text-center text-sm">{line.quantity}</span>
                   <button
                     type="button"
-                    onClick={() => setQuantity(line.productId, line.quantity + 1)}
+                    onClick={() => setQuantity(lineKey(line), line.quantity + 1)}
                     className="px-2.5 py-1.5 text-ink/60 hover:text-ink"
                     aria-label={`Increase quantity of ${line.name}`}
                   >+</button>
                 </div>
                 <button
                   type="button"
-                  onClick={() => remove(line.productId)}
+                  onClick={() => remove(lineKey(line))}
                   className="text-xs uppercase tracking-wider text-ink/45 underline underline-offset-4 hover:text-red-600"
                 >
                   Remove
@@ -65,7 +66,7 @@ export function CartView() {
               </div>
             </div>
 
-            <p className="w-28 text-right text-sm font-medium">{formatMoney(line.price * line.quantity)}</p>
+            <p className="w-28 text-right text-sm font-medium"><Money paise={line.price * line.quantity} /></p>
           </li>
         ))}
       </ul>
@@ -75,13 +76,14 @@ export function CartView() {
         <dl className="mt-6 space-y-3 text-sm">
           <div className="flex justify-between">
             <dt className="text-ink/60">Subtotal</dt>
-            <dd>{formatMoney(subtotal)}</dd>
+            <dd><Money paise={subtotal} /></dd>
           </div>
           <div className="flex justify-between">
             <dt className="text-ink/60">Shipping</dt>
             <dd className="text-ink/60">Calculated at checkout</dd>
           </div>
         </dl>
+        <ChargedInInrNote paise={subtotal} className="mt-4 text-xs text-ink/55" />
         <Link href="/checkout" className="btn-primary mt-7 w-full">Proceed to checkout</Link>
         <Link href="/rugs" className="btn-ghost mt-2 w-full">Continue shopping</Link>
         <p className="mt-5 text-center text-[11px] text-ink/45">Secure payments processed by Razorpay</p>

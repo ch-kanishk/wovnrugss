@@ -37,3 +37,8 @@
   .card { @apply rounded-sm border border-ink/10 bg-white; }
   .badge { @apply inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider; }
 }
+
+/* Google Translate: keep the translation, hide its toolbar and tooltips. */
+.goog-te-banner-frame, iframe.skiptranslate, #goog-gt-tt, .goog-te-balloon-frame { display: none !important; }
+body { top: 0 !important; }
+.goog-text-highlight { background: none !important; box-shadow: none !important; }

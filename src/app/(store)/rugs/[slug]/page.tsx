@@ -5,11 +5,14 @@ import { prisma } from '@/lib/db';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { JsonLd } from '@/components/JsonLd';
 import { ProductGallery } from '@/components/ProductGallery';
-import { AddToCartButton } from '@/components/AddToCartButton';
+import { ProductPurchase } from '@/components/ProductPurchase';
+import { parseVariations } from '@/lib/variations';
+import { ListingBadges, ListingValueProps, ShareLinks } from '@/components/ListingExtras';
+import { LISTING_SECTIONS, listingFaqs } from '@/lib/listing-content';
+import { site } from '@/lib/config';
 import { ProductGrid } from '@/components/ProductGrid';
 import { ReviewForm } from '@/components/ReviewForm';
 import { Stars } from '@/components/Stars';
-import { StickyBuyBar } from '@/components/StickyBuyBar';
 import { getProductBySlug, getProductReviews, getRatings, getRelatedProducts } from '@/lib/queries';
 import { breadcrumbJsonLd, buildMetadata, productJsonLd } from '@/lib/seo';
 import { formatDate, formatMoney } from '@/lib/utils';
@@ -70,16 +73,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     getRatings([product.id]),
   ]);
   const rating = ratings.get(product.id);
-  const cartLine = {
-    productId: product.id,
-    slug: product.slug,
-    name: product.name,
-    sku: product.sku,
-    sizeLabel: product.sizeLabel,
-    image: product.images[0]?.url ?? null,
-    price: product.price,
-    quantity: 1,
-  };
+  const variations = parseVariations(product.variations);
+  const faqs = listingFaqs(product);
   const crumbs = [
     { name: 'Home', url: '/' },
     { name: 'All Rugs', url: '/rugs' },
@@ -91,16 +86,16 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     ([, value]) => value !== null && value !== undefined && value !== ''
   ) as [string, string | number][];
 
-  const discount =
-    product.compareAt && product.compareAt > product.price
-      ? Math.round(((product.compareAt - product.price) / product.compareAt) * 100)
-      : 0;
-
   return (
     <div className="container-page pb-28 lg:pb-20">
       <JsonLd
         data={[
           breadcrumbJsonLd(crumbs),
+          {
+            '@context': 'https://schema.org',
+            '@type': 'FAQPage',
+            mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+          },
           productJsonLd({
             name: product.name,
             slug: product.slug,
@@ -142,34 +137,24 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             </a>
           )}
 
-          <div className="mt-5 flex items-baseline gap-3">
-            <span className="text-2xl font-medium">{formatMoney(product.price, product.currency)}</span>
-            {discount > 0 && (
-              <>
-                <span className="text-base text-ink/40 line-through">
-                  {formatMoney(product.compareAt!, product.currency)}
-                </span>
-                <span className="badge bg-brand-100 text-brand-800">Save {discount}%</span>
-              </>
+          <ProductPurchase
+            product={{
+              id: product.id, slug: product.slug, name: product.name, sku: product.sku,
+              sizeLabel: product.sizeLabel, image: product.images[0]?.url ?? null,
+              price: product.price, compareAt: product.compareAt, stock: product.stock,
+              pricesVary: product.pricesVary, quantitiesVary: product.quantitiesVary, skusVary: product.skusVary,
+            }}
+            variations={variations}
+            variants={product.variants.map((v) => ({ id: v.id, options: v.options, price: v.price, stock: v.stock, sku: v.sku }))}
+          >
+            {product.shortDesc && (
+              <p className="mt-6 text-sm leading-relaxed text-ink/70">{product.shortDesc}</p>
             )}
-          </div>
-          <p className="mt-1 text-xs text-ink/50">Inclusive of all taxes. Free shipping in India above ₹15,000.</p>
+          </ProductPurchase>
 
-          {product.shortDesc && (
-            <p className="mt-6 text-sm leading-relaxed text-ink/70">{product.shortDesc}</p>
-          )}
+          <ListingBadges />
 
-          <div className="mt-8 border-y border-ink/10 py-8">
-            <AddToCartButton stock={product.stock} line={cartLine} />
-            <p className="mt-4 text-center text-sm text-ink/60">
-              Need another size or colour?{' '}
-              <Link href={`/custom-orders?rug=${product.slug}`} className="text-brand-700 underline underline-offset-2">
-                Request a custom weave
-              </Link>
-            </p>
-          </div>
-
-          <div className="mt-2 divide-y divide-ink/10 border-b border-ink/10">
+          <div className="divide-y divide-ink/10 border-y border-ink/10">
             {product.description && (
               <Detail title="About this rug" open>
                 <p className="whitespace-pre-line text-sm leading-relaxed text-ink/70">{product.description}</p>
@@ -187,19 +172,39 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 </dl>
               </Detail>
             )}
-            <Detail title="Shipping & returns">
-              <div className="space-y-2 text-sm text-ink/60">
-                <p>Dispatched from our Jaipur studio within 3–5 working days.</p>
-                <p>30-day room trial — return it if the colour is not right.</p>
-                <p>
-                  Read our <Link href="/policies/shipping" className="text-brand-700 underline underline-offset-2">shipping</Link> and{' '}
-                  <Link href="/policies/returns" className="text-brand-700 underline underline-offset-2">returns</Link> policies.
-                </p>
-              </div>
-            </Detail>
+            {LISTING_SECTIONS.map((section) => (
+              <Detail key={section.title} title={section.title}>
+                <div className="space-y-2 text-sm leading-relaxed text-ink/60">
+                  {section.body.map((line) => <p key={line}>{line}</p>)}
+                  {section.link && (
+                    <p>
+                      <Link
+                        href={section.link.href === '/custom-orders' ? `/custom-orders?rug=${product.slug}` : section.link.href}
+                        className="text-brand-700 underline underline-offset-2"
+                      >
+                        {section.link.label}
+                      </Link>
+                    </p>
+                  )}
+                </div>
+              </Detail>
+            ))}
           </div>
+
+          <ShareLinks url={`${site.url}/rugs/${product.slug}`} title={product.name} image={product.images[0]?.url} />
         </div>
       </div>
+
+      <section className="mx-auto mt-24 max-w-3xl">
+        <h2 className="text-center font-display text-3xl">Rug FAQs</h2>
+        <div className="mt-8 divide-y divide-ink/10 border-y border-ink/10">
+          {faqs.map((faq) => (
+            <Detail key={faq.q} title={faq.q}>
+              <p className="text-sm leading-relaxed text-ink/65">{faq.a}</p>
+            </Detail>
+          ))}
+        </div>
+      </section>
 
       <section id="reviews" className="mt-24 scroll-mt-40 border-t border-ink/10 pt-16">
         <div className="grid gap-12 lg:grid-cols-[1fr_380px] lg:gap-16">
@@ -228,6 +233,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         </div>
       </section>
 
+      <ListingValueProps />
+
       {related.length > 0 && (
         <section className="mt-24">
           <h2 className="mb-10 font-display text-3xl">You may also like</h2>
@@ -235,7 +242,6 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         </section>
       )}
 
-      <StickyBuyBar line={cartLine} stock={product.stock} currency={product.currency} />
     </div>
   );
 }

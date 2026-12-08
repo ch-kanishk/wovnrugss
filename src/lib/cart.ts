@@ -1,5 +1,6 @@
 export interface CartLine {
   productId: string;
+  variantId?: string | null;
   slug: string;
   name: string;
   sku: string;
@@ -7,6 +8,11 @@ export interface CartLine {
   image?: string | null;
   price: number; // paise, snapshot for display only — server re-prices at checkout
   quantity: number;
+}
+
+/** A product can sit in the cart once per variant. */
+export function lineKey(line: Pick<CartLine, 'productId' | 'variantId'>) {
+  return `${line.productId}:${line.variantId ?? ''}`;
 }
 
 export const CART_KEY = 'bonanzarugs.cart.v1';

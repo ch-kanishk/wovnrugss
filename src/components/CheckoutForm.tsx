@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useCart } from './CartProvider';
-import { formatMoney } from '@/lib/utils';
+import { ChargedInInrNote, Money } from './Money';
 
 interface Quote {
   subtotal: number; shippingFee: number; taxAmount: number; total: number; currency: string;
@@ -52,7 +52,7 @@ export function CheckoutForm() {
         const res = await fetch('/api/cart/quote', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })) }),
+          body: JSON.stringify({ items: lines.map((l) => ({ productId: l.productId, variantId: l.variantId ?? null, quantity: l.quantity })) }),
         });
         const data = await res.json();
         if (cancelled) return;
@@ -84,7 +84,7 @@ export function CheckoutForm() {
     const fd = new FormData(e.currentTarget);
     const payload = {
       customer: Object.fromEntries(fd.entries()),
-      items: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
+      items: lines.map((l) => ({ productId: l.productId, variantId: l.variantId ?? null, quantity: l.quantity })),
     };
 
     try {
@@ -192,7 +192,7 @@ export function CheckoutForm() {
 
         <ul className="mt-6 space-y-4 border-b border-ink/10 pb-6">
           {lines.map((l) => (
-            <li key={l.productId} className="flex gap-3">
+            <li key={`${l.productId}:${l.variantId ?? ''}`} className="flex gap-3">
               <div className="relative h-16 w-12 shrink-0 overflow-hidden bg-sand">
                 {l.image && <Image src={l.image} alt="" fill sizes="48px" className="object-cover" />}
               </div>
@@ -200,7 +200,7 @@ export function CheckoutForm() {
                 <p className="line-clamp-1">{l.name}</p>
                 <p className="text-xs text-ink/50">Qty {l.quantity}{l.sizeLabel ? ` · ${l.sizeLabel}` : ''}</p>
               </div>
-              <p className="text-sm">{formatMoney(l.price * l.quantity)}</p>
+              <p className="text-sm"><Money paise={l.price * l.quantity} /></p>
             </li>
           ))}
         </ul>
@@ -208,21 +208,23 @@ export function CheckoutForm() {
         <dl className="mt-6 space-y-3 text-sm">
           <div className="flex justify-between">
             <dt className="text-ink/60">Subtotal</dt>
-            <dd>{quote ? formatMoney(quote.subtotal, quote.currency) : '—'}</dd>
+            <dd>{quote ? <Money paise={quote.subtotal} /> : '—'}</dd>
           </div>
           <div className="flex justify-between">
             <dt className="text-ink/60">Shipping</dt>
-            <dd>{quote ? (quote.shippingFee === 0 ? 'Free' : formatMoney(quote.shippingFee, quote.currency)) : '—'}</dd>
+            <dd>{quote ? (quote.shippingFee === 0 ? 'Free' : <Money paise={quote.shippingFee} />) : '—'}</dd>
           </div>
           <div className="flex justify-between text-xs text-ink/45">
             <dt>Includes GST</dt>
-            <dd>{quote ? formatMoney(quote.taxAmount, quote.currency) : '—'}</dd>
+            <dd>{quote ? <Money paise={quote.taxAmount} /> : '—'}</dd>
           </div>
           <div className="flex justify-between border-t border-ink/10 pt-3 text-base font-medium">
             <dt>Total</dt>
-            <dd>{quote ? formatMoney(quote.total, quote.currency) : '—'}</dd>
+            <dd>{quote ? <Money paise={quote.total} /> : '—'}</dd>
           </div>
         </dl>
+
+        {quote && <ChargedInInrNote paise={quote.total} className="mt-4 text-xs text-ink/55" />}
 
         {error && <p role="alert" className="mt-4 text-sm text-red-600">{error}</p>}
 

@@ -22,7 +22,7 @@ const customerSchema = z.object({
 
 const bodySchema = z.object({
   customer: customerSchema,
-  items: z.array(z.object({ productId: z.string().min(1), quantity: z.number().int().min(1).max(99) })).min(1),
+  items: z.array(z.object({ productId: z.string().min(1), variantId: z.string().nullish(), quantity: z.number().int().min(1).max(99) })).min(1),
 });
 
 export async function POST(req: Request) {
@@ -67,6 +67,7 @@ export async function POST(req: Request) {
         items: {
           create: priced.lines.map((l) => ({
             productId: l.productId,
+            variantId: l.variantId,
             name: l.name,
             sku: l.sku,
             sizeLabel: l.sizeLabel,

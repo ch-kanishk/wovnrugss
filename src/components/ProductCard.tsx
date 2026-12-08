@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { formatMoney } from '@/lib/utils';
+import { Money } from './Money';
 import { Stars } from './Stars';
 import type { ProductCardData, RatingSummary } from '@/lib/queries';
 
@@ -32,7 +32,7 @@ export function ProductCard({
                 fill
                 sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                 priority={priority}
-                className="object-cover transition-opacity duration-500 group-hover:opacity-0"
+                className={`object-cover transition-opacity duration-150 ${hover ? 'group-hover:opacity-0' : ''}`}
               />
               {hover && (
                 <Image
@@ -40,12 +40,19 @@ export function ProductCard({
                   alt=""
                   fill
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                  className="object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100"
+                  className="object-cover opacity-0 transition-opacity duration-150 group-hover:opacity-100"
                 />
               )}
             </>
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-ink/30">No image</div>
+          )}
+
+          {/* Hover call-to-action (pointer devices only) */}
+          {product.stock > 0 && (
+            <span className="absolute inset-x-3 bottom-3 hidden translate-y-2 bg-ink/90 py-2.5 text-center text-[11px] font-semibold uppercase tracking-[0.14em] text-white opacity-0 transition duration-150 group-hover:translate-y-0 group-hover:opacity-100 lg:block">
+              {product._count.variants > 0 ? 'Choose options' : 'View rug'}
+            </span>
           )}
 
           {discount > 0 && (
@@ -71,10 +78,10 @@ export function ProductCard({
             </p>
           )}
           <p className="mt-2 flex items-baseline gap-2">
-            <span className="text-sm font-medium text-ink">{formatMoney(product.price, product.currency)}</span>
+            <span className="text-sm font-medium text-ink">{product.pricesVary ? 'From ' : ''}<Money paise={product.price} /></span>
             {product.compareAt && product.compareAt > product.price && (
               <span className="text-xs text-ink/40 line-through">
-                {formatMoney(product.compareAt, product.currency)}
+                <Money paise={product.compareAt} />
               </span>
             )}
           </p>

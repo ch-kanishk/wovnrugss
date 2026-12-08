@@ -1,14 +1,16 @@
 import { CartProvider } from '@/components/CartProvider';
+import { CurrencyProvider } from '@/components/CurrencyProvider';
+import { getRates } from '@/lib/currency';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { JsonLd } from '@/components/JsonLd';
-import { getStyleTiles } from '@/lib/queries';
+import { getShopMenu } from '@/lib/queries';
 import { organizationJsonLd, websiteJsonLd } from '@/lib/seo';
 
 export const revalidate = 300;
 
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
-  const styles = (await getStyleTiles()).map((tile) => tile.style);
+  const [menu, rates] = await Promise.all([getShopMenu(), getRates()]);
 
   return (
     <>
@@ -19,11 +21,13 @@ export default async function StoreLayout({ children }: { children: React.ReactN
         Skip to content
       </a>
       <JsonLd data={[organizationJsonLd(), websiteJsonLd()]} />
-      <CartProvider>
-        <Header styles={styles} />
-        <main id="main">{children}</main>
-        <Footer />
-      </CartProvider>
+      <CurrencyProvider rates={rates}>
+        <CartProvider>
+          <Header menu={menu} />
+          <main id="main">{children}</main>
+          <Footer />
+        </CartProvider>
+      </CurrencyProvider>
     </>
   );
 }

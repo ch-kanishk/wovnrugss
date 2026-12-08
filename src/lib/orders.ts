@@ -22,6 +22,13 @@ export async function markOrderPaid(
         where: { id: item.productId },
         data: { stock: { decrement: item.quantity } },
       });
+      // Per-variation stock (null when quantities don't vary, so nothing matches).
+      if (item.variantId) {
+        await tx.productVariant.updateMany({
+          where: { id: item.variantId, stock: { not: null } },
+          data: { stock: { decrement: item.quantity } },
+        });
+      }
     }
 
     const updated = await tx.order.update({

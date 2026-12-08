@@ -5,7 +5,14 @@ import Link from 'next/link';
 import { useCart } from './CartProvider';
 import type { CartLine } from '@/lib/cart';
 
-export function AddToCartButton({ line, stock }: { line: CartLine; stock: number }) {
+export function AddToCartButton({
+  line, stock, onBlocked,
+}: {
+  line: CartLine;
+  stock: number;
+  /** Set while required options are unpicked: called instead of adding to the cart. */
+  onBlocked?: () => void;
+}) {
   const { add } = useCart();
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
@@ -20,6 +27,7 @@ export function AddToCartButton({ line, stock }: { line: CartLine; stock: number
   }
 
   function onAdd() {
+    if (onBlocked) return onBlocked();
     add({ ...line, quantity: qty });
     setAdded(true);
     setTimeout(() => setAdded(false), 2500);
@@ -52,7 +60,7 @@ export function AddToCartButton({ line, stock }: { line: CartLine; stock: number
             aria-label="Increase quantity"
           >+</button>
         </div>
-        <span className="text-xs text-ink/50">{stock} in stock</span>
+        {!onBlocked && <span className="text-xs text-ink/50">{stock} in stock</span>}
       </div>
 
       <button type="button" onClick={onAdd} className="btn-primary w-full">

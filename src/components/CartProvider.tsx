@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { CartLine, cartCount, cartSubtotal, readCart, writeCart } from '@/lib/cart';
+import { CartLine, cartCount, cartSubtotal, lineKey, readCart, writeCart } from '@/lib/cart';
 
 interface CartContextValue {
   lines: CartLine[];
@@ -9,8 +9,9 @@ interface CartContextValue {
   subtotal: number;
   ready: boolean;
   add: (line: CartLine) => void;
-  setQuantity: (productId: string, quantity: number) => void;
-  remove: (productId: string) => void;
+  /** `key` is lineKey(line). */
+  setQuantity: (key: string, quantity: number) => void;
+  remove: (key: string) => void;
   clear: () => void;
 }
 
@@ -40,10 +41,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const add = useCallback(
     (line: CartLine) => {
       const current = readCart();
-      const existing = current.find((l) => l.productId === line.productId);
+      const key = lineKey(line);
+      const existing = current.find((l) => lineKey(l) === key);
       const next = existing
         ? current.map((l) =>
-            l.productId === line.productId ? { ...l, quantity: l.quantity + line.quantity } : l
+            lineKey(l) === key ? { ...l, quantity: l.quantity + line.quantity } : l
           )
         : [...current, line];
       persist(next);
@@ -52,9 +54,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setQuantity = useCallback(
-    (productId: string, quantity: number) => {
+    (key: string, quantity: number) => {
       const next = readCart()
-        .map((l) => (l.productId === productId ? { ...l, quantity } : l))
+        .map((l) => (lineKey(l) === key ? { ...l, quantity } : l))
         .filter((l) => l.quantity > 0);
       persist(next);
     },
@@ -62,7 +64,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const remove = useCallback(
-    (productId: string) => persist(readCart().filter((l) => l.productId !== productId)),
+    (key: string) => persist(readCart().filter((l) => lineKey(l) !== key)),
     [persist]
   );
 
